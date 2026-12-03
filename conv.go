@@ -21,7 +21,38 @@ var bom = []byte{0xEF, 0xBB, 0xBF}
 
 // convert reads path, writes name.UTF8.ext next to it (UTF-8 with BOM).
 func convert(path string, replace bool) (out, note string, err error) {
+	return convertR(path, replace, nil)
+}
+
+func key(p string) string { return strings.ToLower(filepath.Clean(p)) }
+
+// taken reports whether p exists on disk or is reserved (a selected input or an
+// output already chosen in this batch). Comparison is case-insensitive (Windows).
+func taken(p string, reserved map[string]bool) bool {
+	return reserved[key(p)] || fileExists(p)
+}
+
+// writeNew creates path and fails if it already exists. It never overwrites.
+func writeNew(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// convertR is convert with a set of reserved paths (lowercased, cleaned) that must
+// never be overwritten: the batch's inputs and outputs chosen so far. It adds the
+// names it picks to reserved.
+func convertR(path string, replace bool, reserved map[string]bool) (out, note string, err error) {
 	lastBak = ""
+	if reserved == nil {
+		reserved = map[string]bool{}
+	}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -66,10 +97,11 @@ func convert(path string, replace bool) (out, note string, err error) {
 	data := append(append([]byte{}, bom...), []byte(text)...)
 	if replace {
 		bak := path + ".bak"
-		for i := 2; fileExists(bak); i++ {
+		for i := 2; taken(bak, reserved); i++ {
 			bak = path + ".bak" + strconv.Itoa(i)
 		}
-		if err = os.WriteFile(bak, b, 0644); err != nil {
+		reserved[key(bak)] = true
+		if err = writeNew(bak, b); err != nil {
 			return
 		}
 		out = path
@@ -80,8 +112,45 @@ func convert(path string, replace bool) (out, note string, err error) {
 	ext := filepath.Ext(path)
 	base := strings.TrimSuffix(path, ext)
 	out = base + ".UTF8" + ext
-	err = os.WriteFile(out, data, 0644)
+	for i := 2; taken(out, reserved); i++ {
+		out = base + ".UTF8 (" + strconv.Itoa(i) + ")" + ext
+	}
+	reserved[key(out)] = true
+	err = writeNew(out, data)
 	return
 }
 
 func fileExists(p string) bool { _, e := os.Stat(p); return e == nil }
+
+// dedupe removes repeated paths (case-insensitive), keeping order.
+func dedupe(ps []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range ps {
+		if !seen[key(p)] {
+			seen[key(p)] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// convertBatch converts every path. All inputs are reserved up front, so no output
+// or backup can overwrite a selected input or another output.
+func convertBatch(paths []string, replace bool) (outs []string, errs map[string]error) {
+	paths = dedupe(paths)
+	reserved := map[string]bool{}
+	for _, p := range paths {
+		reserved[key(p)] = true
+	}
+	errs = map[string]error{}
+	for _, p := range paths {
+		o, _, e := convertR(p, replace, reserved)
+		if e != nil {
+			errs[p] = e
+			continue
+		}
+		outs = append(outs, o)
+	}
+	return
+}

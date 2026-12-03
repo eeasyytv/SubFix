@@ -5,6 +5,7 @@ package main
 import (
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -89,6 +90,8 @@ var (
 	hBrowse                                            uintptr
 	statusColor                                        = cMuted
 	curFile, lastOut                                   string
+	curFiles                                           []string
+	multiMsg                                           string
 )
 
 func u16(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
@@ -100,36 +103,43 @@ type strs struct {
 	hintNew, hintRepl                                                                                       string
 	notes                                                                                                   map[string]string
 	empty, binary                                                                                           string
+	multiSel, multiDone, multiFail, hintNewM, hintReplM                                                     string
 }
 
 var strAr = strs{
 	win: "مصلح الترجمة العربي", title: "مصلح الترجمة العربي",
-	sub:    "اسحب ملف الترجمة هنا أو اختاره بالزر. بيشتغل مع srt و ass و ssa و vtt و sub و smi و txt و lrc.",
-	browse: "اختيار ملف", check: "استبدال الملف الأصلي (نفس المكان)", convert: "تحويل إلى UTF-8",
-	start: "ابدأ باختيار ملف ترجمة.", ready: "الملف جاهز. اضغط تحويل.", folder: "فتح الفولدر",
-	ok: "تم بنجاح", saved: "اتحفظ: ", errp: "حصل خطأ: ", toggle: "English", dlg: "اختار ملف الترجمة",
+	sub:    "اسحب ملف ترجمة أو أكتر هنا أو اختارهم بالزر. بيشتغل مع srt و ass و ssa و vtt و sub و smi و txt و lrc.",
+	browse: "اختيار ملفات", check: "استبدال الملف الأصلي (نفس المكان)", convert: "تحويل إلى UTF-8",
+	start: "ابدأ باختيار ملف ترجمة أو أكتر.", ready: "الملفات جاهزة. اضغط تحويل.", folder: "فتح الفولدر",
+	ok: "تم بنجاح", saved: "اتحفظ: ", errp: "حصل خطأ: ", toggle: "English", dlg: "اختار ملفات الترجمة",
 	flt1: "ملفات الترجمة", flt2: "كل الملفات",
 	hintNew:  "هيتحفظ ملف جديد جنب الأصلي باسم %NEW% والأصلي مابيتغيرش",
 	hintRepl: "الملف الأصلي هيتغير، ومعاه نسخة احتياطية باسم %BAK%",
 	notes: map[string]string{"utf8bom": "كان UTF-8 أصلاً. اتحفظت نسخة نضيفة.", "utf16": "كان UTF-16. اتحول لـ UTF-8.",
 		"utf8": "كان UTF-8 من غير BOM. ضفت BOM علشان المشغلات تتعرف عليه.", "cp1256": "كان عربي Windows-1256. اتحول لـ UTF-8."},
-	empty:  "الملف فاضي",
-	binary: "الملف ده مش نصي (ممكن يكون VobSub صوري). الأداة بتشتغل مع ملفات الترجمة النصية بس",
+	multiSel: "اتختار %N% ملفات", multiDone: "اتحول %OK% من %N% ملفات", multiFail: "فشل: ",
+	hintNewM:  "هيتحفظ لكل ملف نسخة جديدة جنبه باسم *.UTF8 والأصول مابتتغيرش",
+	hintReplM: "الملفات الأصلية هتتغير، ومع كل واحد نسخة احتياطية .bak",
+	empty:     "الملف فاضي",
+	binary:    "الملف ده مش نصي (ممكن يكون VobSub صوري). الأداة بتشتغل مع ملفات الترجمة النصية بس",
 }
 
 var strEn = strs{
 	win: "Arabic Subtitle Fixer", title: "Arabic Subtitle Fixer",
-	sub:    "Drag a subtitle file here or pick it with the button. Works with srt, ass, ssa, vtt, sub, smi, txt, lrc.",
+	sub:    "Drag one or more subtitle files here or pick them with the button. Works with srt, ass, ssa, vtt, sub, smi, txt, lrc.",
 	browse: "Browse", check: "Replace original file (same location)", convert: "Convert to UTF-8",
-	start: "Start by choosing a subtitle file.", ready: "File ready. Press Convert.", folder: "Open folder",
-	ok: "Done", saved: "Saved: ", errp: "Error: ", toggle: "عربي", dlg: "Choose subtitle file",
+	start: "Start by choosing one or more subtitle files.", ready: "Files ready. Press Convert.", folder: "Open folder",
+	ok: "Done", saved: "Saved: ", errp: "Error: ", toggle: "عربي", dlg: "Choose subtitle files",
 	flt1: "Subtitle files", flt2: "All files",
 	hintNew:  "A new file %NEW% will be saved next to the original. The original is not changed.",
 	hintRepl: "The original will be changed. A backup is kept as %BAK%",
 	notes: map[string]string{"utf8bom": "Already UTF-8. Saved a clean copy.", "utf16": "Was UTF-16. Converted to UTF-8.",
 		"utf8": "Was UTF-8 without BOM. Added a BOM so players detect it.", "cp1256": "Was Arabic Windows-1256. Converted to UTF-8."},
-	empty:  "The file is empty",
-	binary: "This is not a text file (maybe an image-based VobSub). Only text subtitles are supported.",
+	multiSel: "%N% files selected", multiDone: "Converted %OK% of %N% files", multiFail: "Failed: ",
+	hintNewM:  "Each file gets a new copy next to it, named *.UTF8. Originals are not changed.",
+	hintReplM: "The originals will be changed. Each one keeps a .bak backup.",
+	empty:     "The file is empty",
+	binary:    "This is not a text file (maybe an image-based VobSub). Only text subtitles are supported.",
 }
 
 func L() *strs {
@@ -143,6 +153,7 @@ var (
 	children                         []uintptr
 	statusKind                       int // 0 start, 1 ready, 2 success, 3 error
 	lastNote, lastBakName, lastError string
+	multiFailed                      bool
 )
 
 func fontOK(face string) bool {
@@ -229,6 +240,12 @@ func renderStatus() {
 	case 3:
 		statusColor = cErr
 		setText(hStatus, t.errp+lastError)
+	case 4:
+		statusColor = cOK
+		if multiFailed {
+			statusColor = cErr
+		}
+		setText(hStatus, multiMsg)
 	}
 	pInvalidate.Call(hStatus, 0, 1)
 }
@@ -237,6 +254,14 @@ func updateHint() {
 	t := L()
 	if curFile == "" {
 		setText(hHint, "")
+		return
+	}
+	if len(curFiles) > 1 {
+		if checked() {
+			setText(hHint, t.hintReplM)
+		} else {
+			setText(hHint, t.hintNewM)
+		}
 		return
 	}
 	name := filepath.Base(curFile)
@@ -267,7 +292,7 @@ func build() {
 	setText(hMain, t.win)
 	child("STATIC", t.title, ssCenter, 20, 44, 480, 56, 0, fTitle, false)
 	child("STATIC", t.sub, ssCenter, 30, 104, 460, 58, 0, fSmall, false)
-	hPath = child("EDIT", curFile, wsBorder|esReadonly|esAutoHScroll, 20, 165, 360, 34, 0, fSmall, false)
+	hPath = child("EDIT", pathText(), wsBorder|esReadonly|esAutoHScroll, 20, 165, 360, 34, 0, fSmall, false)
 	hBrowse = child("BUTTON", "", bsOwnerDraw|wsTab, 392, 163, 108, 38, idBrowse, fBody, false)
 	hCheck = child("BUTTON", t.check, bsCheckbox|wsTab, 24, 220, 470, 30, idCheck, fBody, true)
 	if wasChecked {
@@ -288,9 +313,21 @@ func build() {
 	renderStatus()
 }
 
-func setFile(p string) {
-	curFile = p
-	setText(hPath, p)
+func pathText() string {
+	if len(curFiles) > 1 {
+		return strings.Replace(L().multiSel, "%N%", strconv.Itoa(len(curFiles)), 1)
+	}
+	return curFile
+}
+
+func setFiles(ps []string) {
+	if len(ps) == 0 {
+		return
+	}
+	ps = dedupe(ps)
+	curFiles = ps
+	curFile = ps[0]
+	setText(hPath, pathText())
 	pEnableWindow.Call(hGo, 1)
 	pInvalidate.Call(hGo, 0, 1)
 	pShowWindow.Call(hFolder, 0)
@@ -325,17 +362,36 @@ type ofn struct {
 	FlagsEx           uint32
 }
 
-func pick() string {
+func pick() []string {
 	filter := utf16s(L().flt1 + "\x00*.srt;*.ass;*.ssa;*.vtt;*.sub;*.smi;*.sami;*.txt;*.lrc\x00" + L().flt2 + "\x00*.*\x00\x00")
-	buf := make([]uint16, 1024)
-	o := ofn{hwndOwner: hMain, lpstrFilter: &filter[0], nFilterIndex: 1, lpstrFile: &buf[0], nMaxFile: 1024,
-		lpstrTitle: u16(L().dlg), Flags: 0x1000 | 0x800 | 0x80000}
+	buf := make([]uint16, 65536)
+	o := ofn{hwndOwner: hMain, lpstrFilter: &filter[0], nFilterIndex: 1, lpstrFile: &buf[0], nMaxFile: 65536,
+		lpstrTitle: u16(L().dlg), Flags: 0x1000 | 0x800 | 0x80000 | 0x200}
 	o.lStructSize = uint32(unsafe.Sizeof(o))
 	r, _, _ := pGetOpen.Call(uintptr(unsafe.Pointer(&o)))
 	if r == 0 {
-		return ""
+		return nil
 	}
-	return syscall.UTF16ToString(buf)
+	// Multi-select returns: dir NUL file1 NUL file2 NUL NUL. One file returns the full path.
+	var parts []string
+	start := 0
+	for i := 0; i < len(buf); i++ {
+		if buf[i] == 0 {
+			if i == start {
+				break
+			}
+			parts = append(parts, syscall.UTF16ToString(buf[start:i]))
+			start = i + 1
+		}
+	}
+	if len(parts) <= 1 {
+		return parts
+	}
+	var out []string
+	for _, f := range parts[1:] {
+		out = append(out, filepath.Join(parts[0], f))
+	}
+	return out
 }
 
 func utf16s(s string) []uint16 {
@@ -392,7 +448,50 @@ func drawButton(d *drawItem) {
 	pDrawText.Call(d.hDC, uintptr(unsafe.Pointer(u16(label))), ^uintptr(0), uintptr(unsafe.Pointer(&d.rc)), 1|4|0x20)
 }
 
+func errText(err error) string {
+	switch err {
+	case errEmpty:
+		return L().empty
+	case errBinary:
+		return L().binary
+	}
+	return err.Error()
+}
+
+func doConvertMulti() {
+	files := dedupe(curFiles)
+	outs, errs := convertBatch(files, checked())
+	ok, failed := len(outs), len(errs)
+	var fails []string
+	for _, f := range files {
+		if e, bad := errs[f]; bad && len(fails) < 2 {
+			fails = append(fails, filepath.Base(f)+": "+errText(e))
+		}
+	}
+	if ok > 0 {
+		lastOut = outs[len(outs)-1]
+	}
+	t := L()
+	msg := strings.Replace(strings.Replace(t.multiDone, "%OK%", strconv.Itoa(ok), 1), "%N%", strconv.Itoa(len(files)), 1)
+	if failed > 0 {
+		msg += "\r\n" + t.multiFail + strings.Join(fails, " | ")
+		if failed > len(fails) {
+			msg += " ..."
+		}
+	}
+	multiMsg, multiFailed = msg, failed > 0
+	statusKind = 4
+	renderStatus()
+	if ok > 0 {
+		pShowWindow.Call(hFolder, 5)
+	}
+}
+
 func doConvert() {
+	if len(curFiles) > 1 {
+		doConvertMulti()
+		return
+	}
 	out, note, err := convert(curFile, checked())
 	if err != nil {
 		switch err {
@@ -418,9 +517,7 @@ func wndProc(hwnd, msg, wp, lp uintptr) uintptr {
 	case wmCommand:
 		switch wp & 0xFFFF {
 		case idBrowse:
-			if p := pick(); p != "" {
-				setFile(p)
-			}
+			setFiles(pick())
 		case idGo:
 			if curFile != "" {
 				doConvert()
@@ -440,10 +537,15 @@ func wndProc(hwnd, msg, wp, lp uintptr) uintptr {
 		drawButton((*drawItem)(unsafe.Pointer(lp)))
 		return 1
 	case wmDropFiles:
-		buf := make([]uint16, 1024)
-		pDragQuery.Call(wp, 0, uintptr(unsafe.Pointer(&buf[0])), 1024)
+		n, _, _ := pDragQuery.Call(wp, 0xFFFFFFFF, 0, 0)
+		var ps []string
+		for i := uintptr(0); i < n; i++ {
+			buf := make([]uint16, 1024)
+			pDragQuery.Call(wp, i, uintptr(unsafe.Pointer(&buf[0])), 1024)
+			ps = append(ps, syscall.UTF16ToString(buf))
+		}
 		pDragFinish.Call(wp)
-		setFile(syscall.UTF16ToString(buf))
+		setFiles(ps)
 		return 0
 	case wmCtlColorStatic, wmCtlColorBtn, wmCtlColorEdit:
 		c := cText

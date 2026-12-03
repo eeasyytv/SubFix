@@ -91,3 +91,91 @@ func TestReplace(t *testing.T) {
 	}
 	t.Log("OK bak2")
 }
+
+func mkf(t *testing.T, p, s string) {
+	t.Helper()
+	enc, _ := charmap.Windows1256.NewEncoder().String(s)
+	if err := os.WriteFile(p, []byte(enc), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+func rd(t *testing.T, p string) string { b, _ := os.ReadFile(p); return string(b) }
+
+func TestCopyNeverOverwritesExistingOutput(t *testing.T) {
+	d := t.TempDir()
+	mkf(t, d+"/movie.srt", ar)
+	os.WriteFile(d+"/movie.UTF8.srt", []byte("PRECIOUS"), 0644)
+	outs, errs := convertBatch([]string{d + "/movie.srt"}, false)
+	if len(errs) != 0 || len(outs) != 1 || filepath.Base(outs[0]) != "movie.UTF8 (2).srt" {
+		t.Fatal(outs, errs)
+	}
+	if rd(t, d+"/movie.UTF8.srt") != "PRECIOUS" {
+		t.Fatal("existing output was overwritten")
+	}
+	// second run must go to (3), not overwrite (2)
+	outs, _ = convertBatch([]string{d + "/movie.srt"}, false)
+	if filepath.Base(outs[0]) != "movie.UTF8 (3).srt" {
+		t.Fatal(outs)
+	}
+}
+
+func TestTwoInputsSameOutput(t *testing.T) {
+	d := t.TempDir()
+	os.MkdirAll(d+"/x", 0755)
+	// same file twice, and same name different case: deduped, one output
+	mkf(t, d+"/a.srt", ar)
+	outs, errs := convertBatch([]string{d + "/a.srt", d + "/A.SRT", d + "/a.srt"}, false)
+	if len(errs) != 0 || len(outs) != 1 {
+		t.Fatal(outs, errs)
+	}
+	// "a.b.srt" and "a.srt" do not collide; "a.UTF8.srt" as input and "a.srt" do
+	mkf(t, d+"/x/m.srt", ar)
+	mkf(t, d+"/x/m.UTF8.srt", ar+" two")
+	before := rd(t, d+"/x/m.UTF8.srt")
+	outs, errs = convertBatch([]string{d + "/x/m.srt", d + "/x/m.UTF8.srt"}, false)
+	if len(errs) != 0 || len(outs) != 2 || outs[0] == outs[1] {
+		t.Fatal(outs, errs)
+	}
+	if rd(t, d+"/x/m.UTF8.srt") != before {
+		t.Fatal("selected input was overwritten")
+	}
+}
+
+func TestInputThatIsAnotherInputsOutput(t *testing.T) {
+	d := t.TempDir()
+	mkf(t, d+"/a.srt", ar)
+	mkf(t, d+"/a.UTF8.srt", ar+" keep")
+	before := rd(t, d+"/a.UTF8.srt")
+	// order reversed too
+	outs, errs := convertBatch([]string{d + "/a.UTF8.srt", d + "/a.srt"}, false)
+	if len(errs) != 0 || len(outs) != 2 {
+		t.Fatal(outs, errs)
+	}
+	if rd(t, d+"/a.UTF8.srt") != before {
+		t.Fatal("input a.UTF8.srt was overwritten")
+	}
+	seen := map[string]bool{}
+	for _, o := range outs {
+		if seen[key(o)] || key(o) == key(d+"/a.srt") || key(o) == key(d+"/a.UTF8.srt") {
+			t.Fatal("bad output", o)
+		}
+		seen[key(o)] = true
+	}
+}
+
+func TestReplaceBackupsDoNotCollide(t *testing.T) {
+	d := t.TempDir()
+	mkf(t, d+"/a.srt", ar)
+	os.WriteFile(d+"/a.srt.bak", []byte("OLDBAK"), 0644)
+	mkf(t, d+"/b.srt", ar)
+	outs, errs := convertBatch([]string{d + "/a.srt", d + "/b.srt"}, true)
+	if len(errs) != 0 || len(outs) != 2 {
+		t.Fatal(outs, errs)
+	}
+	if rd(t, d+"/a.srt.bak") != "OLDBAK" {
+		t.Fatal("existing backup overwritten")
+	}
+	if _, err := os.Stat(d + "/a.srt.bak2"); err != nil {
+		t.Fatal("expected a.srt.bak2")
+	}
+}
