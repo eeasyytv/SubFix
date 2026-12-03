@@ -1,0 +1,16 @@
+SubFix build notes
+==================
+Needs Go 1.26.x. Dependency: golang.org/x/text v0.44.0 (go.sum included).
+
+Build (Windows 64-bit exe, GUI, no console):
+  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-H=windowsgui -s -w" -o SubFix.exe .
+
+Icon + manifest: mk.py generates rsrc_windows_amd64.syso (icon, common-controls
+manifest in subfix.manifest). Put the .syso next to main.go before building.
+mk.py reads a source PNG/JPG for the icon and writes to /tmp/ic; edit the paths at
+the top and bottom of the script for your machine. icon.ico is the finished icon.
+
+Tests: go test ./...
+
+Note: a rebuild will not give the same SHA-256 as the released exe unless the
+toolchain, flags, and .syso are identical.

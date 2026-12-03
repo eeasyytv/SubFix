@@ -1,0 +1,28 @@
+# SubFix — مصلح الترجمة العربي / Arabic Subtitle Fixer
+
+بيصلّح ملفات الترجمة العربية اللي بتظهر رموز غريبة (????) أو حروف بايظة بسبب الترميز، وبيحوّلها لـ UTF-8.
+الصيغ المدعومة: srt, ass, ssa, vtt, sub, smi, txt, lrc
+
+SubFix fixes Arabic subtitle files that show garbled text or ???? because of a wrong encoding, and converts them to UTF-8.
+Supported formats: srt, ass, ssa, vtt, sub, smi, txt, lrc
+
+## التحميل / Download
+من صفحة Releases نزّل `SubFix.zip`، فك الضغط وشغّل `SubFix.exe` (من غير تثبيت).
+
+Grab `SubFix.zip` from the Releases page, unzip it, and run `SubFix.exe` (no install).
+
+## الأمان / Security
+- البرنامج **غير موقّع رقميا**، فممكن Windows SmartScreen أو برنامج الحماية يطلع تحذير غلط (false alarm). ده شائع في البرامج الصغيرة غير الموقّعة.
+- **مفيش ضمان إن البرنامج آمن.** لو مش واثق، ابنيه من الكود المصدري بنفسك (شوف `BUILD.txt`) أو متستخدمهوش.
+- بعد فك الضغط، قارن SHA-256 بتاع `SubFix.exe` بالقيمة دي:
+  `7ca91241465848894a39ec955c9ae817d367d154dab3d8c8ad9debaf50e7f85c`
+
+- The exe is **unsigned**, so Windows SmartScreen or your antivirus may show a false alarm. This is common for small unsigned programs.
+- **There is no guarantee that it is safe.** If you are unsure, build it from source yourself (see `BUILD.txt`) or do not use it.
+- After unzipping, compare the SHA-256 of `SubFix.exe` with:
+  `7ca91241465848894a39ec955c9ae817d367d154dab3d8c8ad9debaf50e7f85c`
+
+## البناء / Build
+شوف `BUILD.txt`. بلغة Go، والاختبارات `go test ./...`
+
+See `BUILD.txt`. Built with Go; tests: `go test ./...`
