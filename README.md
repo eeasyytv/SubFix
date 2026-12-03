@@ -26,6 +26,12 @@ Grab `SubFix.zip` from the Releases page, unzip it, and run `SubFix.exe` (no ins
 - After unzipping, compare the SHA-256 of `SubFix.exe` with:
   `fcf679bd33a0c3e410dde16878d35afce2bcc3271015599b8454a49b8a829d76`
 
+![Kaspersky Threat Intelligence Portal hash lookup for SubFix.exe v5.1](docs/kaspersky-v5.1.jpg)
+
+نتيجة بحث عن الـ SHA-256 بتاع `SubFix.exe` v5.1 في بوابة Kaspersky Threat Intelligence يوم 4 ديسمبر 2026. دي نتيجة بحث عن الهاش وقت اللقطة بس، مش ضمان إن البرنامج آمن. تقدر تعمل البحث بنفسك: https://opentip.kaspersky.com/
+
+Result of a SHA-256 hash lookup for `SubFix.exe` v5.1 on the Kaspersky Threat Intelligence Portal, taken on December 4, 2026. It reflects that lookup at that time only and is not a guarantee that the program is safe. You can repeat the lookup yourself: https://opentip.kaspersky.com/
+
 ## البناء / Build
 شوف `BUILD.txt`. بلغة Go، والاختبارات `go test ./...`
 
